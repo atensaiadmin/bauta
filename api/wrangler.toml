@@ -2,6 +2,9 @@ name = "bauta-api"
 main = "src/index.js"
 compatibility_date = "2025-01-01"
 
+# Atensa Cloudflare account (atensailabhub@gmail.com)
+account_id = "1751b09a7a59cddfdd2f7942324bb14c"
+
 # Serve the embeddable widget at /widget.js (like a CDN)
 [assets]
 directory = "./static"
@@ -9,8 +12,8 @@ directory = "./static"
 [[d1_databases]]
 binding = "DB"
 database_name = "bauta"
-database_id = "REPLACE_WITH_YOUR_D1_DATABASE_ID"
+database_id = "3ca8ce39-a000-4d0d-952c-31b2d7bf3558"
 
 [[kv_namespaces]]
 binding = "KV"
-id = "REPLACE_WITH_YOUR_KV_NAMESPACE_ID"
+id = "49e90bd01d2c4fb6aabb6ae94c99dd6a"

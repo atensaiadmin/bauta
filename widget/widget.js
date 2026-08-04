@@ -9,7 +9,16 @@
 (function () {
   'use strict';
 
-  var API = (window.Bauta && window.Bauta.apiUrl) || 'http://localhost:8787';
+  // API origin: explicit override > the origin that served this widget > local dev
+  var API = (window.Bauta && window.Bauta.apiUrl) || (function () {
+    var scripts = document.getElementsByTagName('script');
+    for (var i = 0; i < scripts.length; i++) {
+      var src = scripts[i].src || '';
+      var m = src.match(/^(https?:\/\/[^/]+)\/.*widget\.js/);
+      if (m) return m[1];
+    }
+    return 'http://localhost:8787';
+  })();
   var TOKEN_KEY = 'bauta_token';
 
   // ---- styles (self-contained so it works on any blog) ----
