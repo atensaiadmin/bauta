@@ -1,0 +1,16 @@
+name = "bauta-api"
+main = "src/index.js"
+compatibility_date = "2025-01-01"
+
+# Serve the embeddable widget at /widget.js (like a CDN)
+[assets]
+directory = "./static"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "bauta"
+database_id = "REPLACE_WITH_YOUR_D1_DATABASE_ID"
+
+[[kv_namespaces]]
+binding = "KV"
+id = "REPLACE_WITH_YOUR_KV_NAMESPACE_ID"
