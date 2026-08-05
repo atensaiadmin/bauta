@@ -12,7 +12,7 @@
 const CORS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'GET,POST,OPTIONS',
-  'Access-Control-Allow-Headers': 'Content-Type',
+  'Access-Control-Allow-Headers': 'Content-Type, x-bauta-secret',
   'Access-Control-Max-Age': '86400'
 };
 
@@ -21,6 +21,9 @@ const ANIMAL = ['fox','wolf','raven','dove','lion','heron','otter','falcon','dee
 
 const RATE_LIMIT_PER_HOUR = 5;
 const MAX_COMMENT_LENGTH = 2000;
+
+const WIDGET_URL = 'https://bauta-api.atensailabhub.workers.dev/widget.js';
+const DASHBOARD_BASE = 'https://bautaui.pages.dev';
 
 /** FNV-1a hash -> 8 hex chars, used to derive a stable identity from a token. */
 function hashSeed(str) {
@@ -111,12 +114,64 @@ export default {
       // Identity: stable when a token is provided, otherwise a fresh anon.
       const id = token ? deriveIdentity(token) : freshIdentity();
 
+      // Site-level setting: auto-approve straight to published, or queue for review.
+      const siteRow = (await env.DB.prepare('SELECT auto_approve FROM sites WHERE id = ?').bind(site).all()).results[0];
+      const status = siteRow && siteRow.auto_approve === 1 ? 'published' : 'pending';
+
       const { meta } = await env.DB.prepare(
         `INSERT INTO comments (site_id, page, parent_id, handle, avatar_seed, body, status, identity_token, ip)
-         VALUES (?, ?, ?, ?, ?, ?, 'pending', ?, ?)`
-      ).bind(site, page, parent_id || null, id.handle, id.seed, text.trim(), token || null, ip).run();
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      ).bind(site, page, parent_id || null, id.handle, id.seed, text.trim(), status, token || null, ip).run();
 
-      return json({ ok: true, id: meta.last_row_id, handle: id.handle, status: 'pending' }, 201);
+      return json({ ok: true, id: meta.last_row_id, handle: id.handle, status }, 201);
+    }
+
+    // ---- Register a new site (self-serve signup) --------------------------
+    if (request.method === 'POST' && url.pathname === '/api/sites') {
+      let body;
+      try { body = await request.json(); } catch { return json({ error: 'invalid json' }, 400); }
+      const name = (body.name || '').trim();
+      if (!name) return json({ error: 'a site name is required' }, 400);
+
+      // site id from the name + a short random suffix to avoid collisions
+      const base = name.toLowerCase().replace(/[^a-z0-9]+/g, '').slice(0, 12) || 'site';
+      const id = base + '_' + Math.random().toString(36).slice(2, 6);
+
+      // admin secret: random, returned once to the owner
+      const secret = crypto.randomUUID().replace(/-/g, '').slice(0, 20);
+
+      await env.DB.prepare(
+        'INSERT INTO sites (id, name, admin_secret, auto_approve) VALUES (?, ?, ?, 1)'
+      ).bind(id, name, secret).run();
+
+      return json({
+        ok: true,
+        site_id: id,
+        admin_secret: secret,
+        auto_approve: 1,
+        embed:
+          '<div data-bauta data-site="' + id + '"></div>\n' +
+          '<script src="' + WIDGET_URL + '" async defer></script>',
+        dashboard: DASHBOARD_BASE + '/dashboard.html?site=' + id
+      }, 201);
+    }
+
+    // ---- Admin: list all comments for a site (moderation dashboard) -------
+    if (request.method === 'GET' && url.pathname === '/api/admin/comments') {
+      const site = url.searchParams.get('site');
+      const secret = request.headers.get('x-bauta-secret');
+      if (!site || !secret) return json({ error: 'site and secret required' }, 400);
+
+      const { results } = await env.DB.prepare('SELECT admin_secret FROM sites WHERE id = ?').bind(site).all();
+      const s = results[0];
+      if (!s || s.admin_secret !== secret) return json({ error: 'unauthorized' }, 403);
+
+      const comments = (await env.DB.prepare(
+        `SELECT id, page, parent_id, handle, avatar_seed, body, status, verified, created_at
+         FROM comments WHERE site_id = ? ORDER BY created_at DESC`
+      ).bind(site).all()).results;
+
+      return json({ comments });
     }
 
     // ---- Moderation (owner only) ------------------------------------------
